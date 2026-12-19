@@ -1,0 +1,870 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SONIQ — Музыка</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+:root {
+  --glass-alpha:0.55; --glass-color:26,26,32; --accent:#667eea;
+  --text:#f5f5f5; --muted:#a0a0b0; --glass-blur:18px;
+  --glass-border:rgba(255,255,255,0.12); --glass-shadow:0 8px 32px rgba(0,0,0,0.35);
+  --font-scale:1;
+}
+html { scroll-behavior:smooth; }
+body {
+  background:#0f0f12; color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+  font-size:calc(16px * var(--font-scale));
+  min-height:100vh; padding:70px 20px 60px; position:relative; overflow-x:hidden;
+  filter:blur(0px) saturate(1); transform:scale(1);
+  transition:filter 0.22s cubic-bezier(.22,.61,.36,1), transform 0.28s cubic-bezier(.22,1.3,.36,1);
+  will-change:filter, transform;
+}
+body.jelly-down { filter:blur(10px) saturate(1.2); transform:scale(1.02) translateY(-8px); transition:filter 0.12s cubic-bezier(.22,.61,.36,1), transform 0.16s cubic-bezier(.22,1.3,.36,1); }
+body.jelly-up { filter:blur(6px) saturate(1.1); transform:scale(0.99) translateY(5px); transition:filter 0.12s cubic-bezier(.22,.61,.36,1), transform 0.16s cubic-bezier(.22,1.3,.36,1); }
+
+#bg-layer { position:fixed; inset:0; z-index:-2; background-size:cover; background-position:center; transition:background .6s ease; }
+#bg-shapes { position:fixed; inset:0; z-index:-1; pointer-events:none; overflow:hidden; }
+.shape { position:absolute; opacity:.15; animation:float 12s ease-in-out infinite; }
+@keyframes float { 0%,100%{transform:translateY(0) rotate(0)} 50%{transform:translateY(-20px) rotate(8deg)} }
+
+@keyframes gradientShift { 0%{background-position:0% 50%} 50%{background-position:100% 50%} 100%{background-position:0% 50%} }
+.topnav .logo, .header-info h1 {
+  background:linear-gradient(90deg, var(--accent), #b06bff, #ff6b9d, var(--accent));
+  background-size:300% 300%; animation:gradientShift 6s ease infinite;
+  -webkit-background-clip:text; -webkit-text-fill-color:transparent;
+}
+@keyframes pulseGlow { 0%,100%{box-shadow:0 0 20px rgba(120,80,255,.4)} 50%{box-shadow:0 0 34px rgba(160,120,255,.75)} }
+.avatar { animation:pulseGlow 3s ease-in-out infinite; }
+
+.track { transition:transform .25s cubic-bezier(.22,1.2,.36,1), background .25s ease, border-color .25s ease, box-shadow .25s ease; }
+.track:hover { transform:translateY(-3px) scale(1.01); box-shadow:0 10px 28px rgba(102,126,234,.25); }
+.track:active { transform:scale(.985); }
+.track.active { border-color:var(--accent); background:rgba(102,126,234,.15); box-shadow:0 0 24px rgba(102,126,234,.45); animation:activePulse 2.2s ease-in-out infinite; }
+@keyframes activePulse { 0%,100%{box-shadow:0 0 18px rgba(102,126,234,.35)} 50%{box-shadow:0 0 30px rgba(102,126,234,.65)} }
+
+.btn, .btn-full, .track-play, .track-add, .jam-item-btn, .nav-btn, .partner-btn, .cs-close, .loop-btn {
+  transition:transform .12s cubic-bezier(.22,1.4,.36,1), background .2s ease, border-color .2s ease, box-shadow .2s ease, filter .2s ease;
+  position:relative; -webkit-tap-highlight-color:transparent;
+}
+.btn:active, .btn-full:active, .track-play:active, .track-add:active, .jam-item-btn:active, .nav-btn:active, .partner-btn:active, .cs-close:active, .loop-btn:active {
+  transform:scale(.92); filter:brightness(1.15); box-shadow:0 0 20px rgba(102,126,234,.55);
+}
+.btn:hover, .btn-full:hover, .track-play:hover, .track-add:hover, .nav-btn:hover, .partner-btn:hover, .loop-btn:hover { box-shadow:0 0 18px rgba(102,126,234,.45); }
+.track-play:hover { box-shadow:0 0 22px rgba(102,126,234,.8); }
+.track-add:hover { box-shadow:0 0 16px rgba(102,126,234,.6); }
+
+@keyframes slideIn { from{opacity:0;transform:translateX(-14px)} to{opacity:1;transform:translateX(0)} }
+.jam-item { animation:slideIn .35s ease both; }
+
+.chat-msg { animation: msgPop .5s cubic-bezier(.22,1.25,.36,1) both; transform-origin: bottom left; }
+.chat-msg.user { transform-origin: bottom right; }
+@keyframes msgPop { 0%{opacity:0;transform:translateY(18px) scale(.9);filter:blur(6px)} 55%{opacity:1;filter:blur(0)} 100%{opacity:1;transform:translateY(0) scale(1);filter:blur(0)} }
+.typing { display:inline-flex; gap:4px; align-items:center; height:16px; }
+.typing span { width:6px; height:6px; border-radius:50%; background:var(--muted); animation:typingDot 1.2s infinite; }
+.typing span:nth-child(2) { animation-delay:.2s; }
+.typing span:nth-child(3) { animation-delay:.4s; }
+@keyframes typingDot { 0%,60%,100%{opacity:.3; transform:translateY(0)} 30%{opacity:1; transform:translateY(-4px)} }
+
+.settings-row { transition:background .2s ease; }
+.settings-row:hover { background:rgba(255,255,255,.03); }
+
+.topnav {
+  position:fixed; top:0; left:0; right:0; z-index:200;
+  display:flex; align-items:center; gap:8px; padding:10px 16px;
+  background:rgba(var(--glass-color),.6);
+  backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px);
+  border-bottom:1px solid rgba(255,255,255,.1);
+  overflow-x:auto; -webkit-overflow-scrolling:touch;
+}
+.topnav .logo { font-weight:800; letter-spacing:2px; margin-right:auto; font-size:17px; white-space:nowrap; }
+.nav-btn { padding:8px 14px; border-radius:10px; border:1px solid rgba(255,255,255,.14); background:rgba(255,255,255,.06); color:var(--text); font-size:14px; font-weight:600; cursor:pointer; white-space:nowrap; text-decoration:none; }
+.nav-btn:hover { border-color:var(--accent); }
+.nav-btn.active { background:var(--accent); border-color:var(--accent); color:#fff; }
+
+.container { max-width:800px; margin:0 auto; }
+.page-section { display:none; }
+.page-section.active { display:block; animation:fadeIn .35s ease both; }
+@keyframes fadeIn { from{opacity:0; transform:translateY(16px)} to{opacity:1; transform:translateY(0)} }
+
+.section { margin-bottom:32px; }
+.glass { background:rgba(var(--glass-color),var(--glass-alpha)); backdrop-filter:blur(var(--glass-blur)); -webkit-backdrop-filter:blur(var(--glass-blur)); border:1px solid var(--glass-border); border-radius:16px; box-shadow:var(--glass-shadow); }
+.header { display:flex; align-items:center; gap:20px; margin-bottom:32px; flex-wrap:wrap; padding:20px; }
+.avatar { width:96px; height:96px; border-radius:50%; background:#111; display:flex; align-items:center; justify-content:center; font-size:36px; font-weight:800; flex-shrink:0; overflow:hidden; border:2px solid rgba(160,120,255,.5); }
+.avatar img { width:100%; height:100%; object-fit:cover; }
+.header-info h1 { font-size:32px; margin-bottom:6px; letter-spacing:2px; }
+.header-info p { color:var(--muted); font-size:15px; }
+.player { padding:20px; margin-bottom:24px; }
+.player-now { font-size:13px; color:var(--muted); text-transform:uppercase; letter-spacing:1px; margin-bottom:6px; }
+.player-title { font-size:18px; font-weight:600; margin-bottom:4px; }
+.player-artist { font-size:14px; color:var(--muted); margin-bottom:16px; }
+.player audio { width:100%; margin-bottom:12px; }
+.player-controls { display:flex; align-items:center; gap:10px; }
+.loop-btn { padding:8px 14px; border-radius:10px; border:1px solid rgba(255,255,255,.15); background:rgba(255,255,255,.06); color:var(--text); font-size:13px; font-weight:600; cursor:pointer; }
+.loop-btn.active { background:var(--accent); border-color:var(--accent); color:#fff; box-shadow:0 0 16px rgba(102,126,234,.6); }
+
+.section-title { font-size:20px; font-weight:700; margin-bottom:16px; display:flex; align-items:center; gap:8px; }
+.section-title::before { content:''; width:4px; height:20px; background:var(--accent); border-radius:2px; }
+.search-box { margin-bottom:16px; }
+.search-box input { width:100%; padding:12px 16px; background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.15); border-radius:12px; color:var(--text); font-size:15px; outline:none; transition:border-color .2s; }
+.search-box input::placeholder { color:var(--muted); }
+.search-box input:focus { border-color:var(--accent); }
+.track { display:flex; align-items:center; gap:14px; padding:12px 14px; margin-bottom:10px; cursor:pointer; border:1px solid rgba(255,255,255,.08); }
+.track:hover { border-color:rgba(102,126,234,.6); }
+.track-cover { width:52px; height:52px; border-radius:8px; background:linear-gradient(135deg,#333,#555); flex-shrink:0; display:flex; align-items:center; justify-content:center; font-size:22px; overflow:hidden; }
+.track-info { flex:1; min-width:0; }
+.track-name { font-weight:600; font-size:15px; margin-bottom:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.track-meta { font-size:13px; color:var(--muted); }
+.track-actions { display:flex; gap:8px; align-items:center; }
+.track-play { width:36px; height:36px; border-radius:50%; background:var(--accent); border:none; color:#fff; font-size:14px; cursor:pointer; flex-shrink:0; display:flex; align-items:center; justify-content:center; }
+.track-add { width:36px; height:36px; border-radius:50%; background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.15); color:#fff; font-size:16px; cursor:pointer; flex-shrink:0; display:flex; align-items:center; justify-content:center; }
+.track-add:hover { border-color:var(--accent); }
+.jam { padding:24px; margin-bottom:24px; background:rgba(30,40,70,var(--glass-alpha)); border:1px solid rgba(102,126,234,.35); }
+.jam h2 { font-size:22px; margin-bottom:8px; }
+.jam-desc { color:var(--muted); font-size:14px; margin-bottom:16px; line-height:1.5; }
+.jam-list { margin-bottom:16px; min-height:40px; }
+.jam-empty { font-size:14px; color:var(--muted); padding:12px; border:1px dashed rgba(255,255,255,.15); border-radius:10px; text-align:center; }
+.jam-item { display:flex; align-items:center; gap:10px; padding:10px 12px; margin-bottom:8px; background:rgba(255,255,255,.06); border-radius:10px; border:1px solid rgba(255,255,255,.08); }
+.jam-index { width:22px; height:22px; border-radius:50%; background:var(--accent); color:#fff; font-size:12px; font-weight:700; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+.jam-item-name { flex:1; font-size:14px; }
+.jam-item-btn { background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.12); color:#fff; border-radius:8px; padding:4px 8px; font-size:12px; cursor:pointer; }
+.jam-item-btn:hover { border-color:var(--accent); }
+.jam-controls { display:flex; gap:10px; flex-wrap:wrap; }
+.btn { display:inline-block; padding:12px 18px; background:var(--accent); color:#fff; text-decoration:none; border-radius:12px; font-size:15px; font-weight:600; text-align:center; border:none; cursor:pointer; }
+.btn:hover { background:#5a6fd8; }
+.btn-outline { background:transparent; border:1px solid rgba(255,255,255,.2); }
+.btn-outline:hover { background:rgba(255,255,255,.08); }
+.subscribe { padding:24px; margin-bottom:24px; background:rgba(40,25,70,var(--glass-alpha)); border:1px solid rgba(160,120,255,.25); }
+.subscribe h2 { font-size:22px; margin-bottom:8px; }
+.subscribe p { color:var(--muted); font-size:14px; margin-bottom:16px; line-height:1.5; }
+.price { font-size:32px; font-weight:800; margin-bottom:16px; }
+.price span { font-size:15px; color:var(--muted); font-weight:400; }
+.btn-full { display:block; width:100%; padding:16px; background:var(--accent); color:#fff; text-decoration:none; border-radius:12px; font-size:17px; font-weight:600; text-align:center; }
+.partners-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; }
+.partner-btn { display:block; padding:14px; color:var(--text); text-decoration:none; text-align:center; font-size:14px; font-weight:600; border:1px solid rgba(255,255,255,.1); }
+.partner-btn:hover { border-color:var(--accent); }
+.chat-page { padding:20px; display:flex; flex-direction:column; height:520px; }
+.chat-messages { flex:1; overflow-y:auto; padding:12px; display:flex; flex-direction:column; gap:8px; scroll-behavior:smooth; }
+.chat-msg { font-size:14px; line-height:1.4; padding:10px 12px; border-radius:12px; max-width:85%; }
+.chat-msg.bot { background:rgba(255,255,255,.08); align-self:flex-start; }
+.chat-msg.user { background:var(--accent); align-self:flex-end; color:#fff; }
+.chat-input-row { display:flex; gap:6px; padding:10px; border-top:1px solid rgba(255,255,255,.1); flex-wrap:wrap; }
+.chat-input-row input { flex:1; min-width:140px; padding:10px 12px; border-radius:10px; border:1px solid rgba(255,255,255,.15); background:rgba(255,255,255,.08); color:var(--text); font-size:14px; outline:none; }
+.chat-input-row button { padding:10px 14px; border-radius:10px; border:none; background:var(--accent); color:#fff; font-weight:600; cursor:pointer; }
+.chat-input-row .btn-outline { background:transparent; border:1px solid rgba(255,255,255,.2); }
+
+.coming-soon-overlay { position:fixed; inset:0; z-index:999; display:none; align-items:center; justify-content:center; background:rgba(5,5,10,0.82); backdrop-filter:blur(14px); }
+.coming-soon-overlay.show { display:flex; animation:csFade .5s ease forwards; }
+@keyframes csFade { from{opacity:0} to{opacity:1} }
+.coming-soon-box { text-align:center; padding:34px 40px; border-radius:24px; background:rgba(26,26,32,0.7); border:1px solid rgba(160,120,255,0.5); box-shadow:0 0 60px rgba(102,126,234,0.45); animation:csPop .6s cubic-bezier(0.22,1.2,0.36,1) both; }
+@keyframes csPop { from{transform:scale(.8); opacity:0} to{transform:scale(1); opacity:1} }
+.coming-soon-box .cs-title { font-size:42px; font-weight:900; letter-spacing:6px; background:linear-gradient(90deg,#667eea,#b06bff,#ff6b9d,#667eea); background-size:300% 300%; -webkit-background-clip:text; -webkit-text-fill-color:transparent; animation:gradientShift 4s ease infinite; }
+.coming-soon-box .cs-sub { margin-top:10px; font-size:14px; letter-spacing:4px; color:#cfc7ff; text-transform:uppercase; }
+.coming-soon-box .cs-close { margin-top:22px; padding:10px 20px; border-radius:10px; border:1px solid rgba(255,255,255,0.2); background:rgba(255,255,255,0.08); color:#fff; cursor:pointer; font-weight:600; }
+
+.settings-page { padding:24px; }
+.settings-row { display:flex; align-items:center; gap:12px; flex-wrap:wrap; padding:12px 0; border-bottom:1px solid rgba(255,255,255,.08); }
+.settings-row:last-child { border-bottom:none; }
+.settings-row label { font-size:14px; color:var(--text); min-width:160px; }
+.settings-row .hint { font-size:12px; color:var(--muted); flex:1; }
+.settings-row input[type="range"] { flex:1; min-width:120px; accent-color:var(--accent); }
+.settings-row input[type="color"] { width:36px; height:36px; border:none; background:none; cursor:pointer; }
+.settings-row select { background:rgba(255,255,255,.08); color:var(--text); border:1px solid rgba(255,255,255,.15); border-radius:8px; padding:8px 12px; font-size:14px; outline:none; cursor:pointer; }
+.settings-row input[type="checkbox"] { width:18px; height:18px; accent-color:var(--accent); cursor:pointer; }
+.footer { margin-top:40px; padding-top:24px; border-top:1px solid rgba(255,255,255,.08); font-size:12px; color:#777; text-align:center; line-height:1.5; }
+.version { font-size:11px; color:#555; margin-top:4px; }
+@media (max-width:560px) {
+  .header { flex-direction:column; text-align:center; }
+  .header-info h1 { font-size:26px; }
+  .price { font-size:26px; }
+  .settings-row label { min-width:120px; }
+  body { padding:70px 16px 60px; }
+  .topnav { padding:8px 12px; gap:6px; }
+  .nav-btn { padding:7px 12px; font-size:13px; }
+  .topnav .logo { font-size:15px; }
+}
+</style>
+</head>
+<body>
+<div id="bg-layer"></div>
+<div id="bg-shapes"></div>
+
+<div class="topnav">
+  <div class="logo">SONIQ</div>
+  <button class="nav-btn active" onclick="showPage('home', this)">Главная</button>
+  <button class="nav-btn" onclick="showPage('music', this)">Музыка</button>
+  <button class="nav-btn" onclick="showPage('ai', this)">ИИ Ассистент</button>
+  <button class="nav-btn" onclick="showPage('artists', this)">Артисты</button>
+  <button class="nav-btn" onclick="showPage('settings', this)">Настройки</button>
+</div>
+
+<div class="container">
+  <div class="page-section active" id="page-home">
+    <div class="header glass">
+      <div class="avatar"><img src="avatar.png" alt="SONIQ" onerror="this.style.display='none'; this.parentElement.textContent='🎵';"></div>
+      <div class="header-info"><h1>SONIQ</h1><p>Независимый артист · новый звук</p></div>
+    </div>
+    <div class="subscribe glass">
+      <h2>Подписка на SONIQ</h2>
+      <p>Эксклюзивные треки, ранний доступ к новинкам, B-side и демо. Поддержи независимую музыку.</p>
+      <div class="price">199 ₽ <span>/ месяц</span></div>
+      <a href="#" class="btn-full">Оформить подписку</a>
+    </div>
+    <div class="section-title">Слушать на площадках</div>
+    <div class="partners-grid">
+      <a href="#" class="partner-btn glass">Яндекс Музыка</a>
+      <a href="#" class="partner-btn glass">Spotify</a>
+      <a href="#" class="partner-btn glass">Apple Music</a>
+    </div>
+  </div>
+
+  <div class="page-section" id="page-music">
+    <div class="section-title">Музыка</div>
+    <div class="player glass">
+      <div class="player-now">Сейчас играет</div>
+      <div class="player-title" id="nowTitle">Выбери трек</div>
+      <div class="player-artist" id="nowArtist">—</div>
+      <audio id="audioPlayer" controls preload="auto"></audio>
+      <div class="player-controls">
+        <button class="loop-btn" id="loopBtn" onclick="toggleLoop()">🔁 Повтор</button>
+      </div>
+    </div>
+    <div class="section-title">Треки</div>
+    <div class="search-box"><input type="text" id="searchInput" placeholder="Поиск по названию или исполнителю..."></div>
+    <div id="trackList"></div>
+    <div class="jam glass">
+      <h2>Джем-комната</h2>
+      <p class="jam-desc">Собери свой джем: добавляй треки, меняй порядок и включай подряд.</p>
+      <div class="jam-list" id="jamList"><div class="jam-empty">Пока пусто. Нажми «+» у трека, чтобы добавить в джем.</div></div>
+      <div class="jam-controls">
+        <button class="btn" onclick="playJam()">▶ Играть джем</button>
+        <button class="btn btn-outline" onclick="clearJam()">Очистить</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="page-section" id="page-ai">
+    <div class="section-title">ИИ Ассистент SONIQ</div>
+    <div class="glass chat-page">
+      <div class="chat-messages" id="chatMessages"></div>
+      <div class="chat-input-row">
+        <input type="text" id="chatInput" placeholder="Напиши сообщение...">
+        <button id="chatSend">➤</button>
+        <button class="btn-outline" id="demoBtn">▶ Анимация</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="page-section" id="page-artists">
+    <div class="section-title">Для артистов и блогеров</div>
+    <div class="glass" style="padding:24px;">
+      <h2 style="font-size:22px; margin-bottom:12px;">Размести свою музыку на SONIQ</h2>
+      <p style="color:var(--muted); font-size:14px; line-height:1.6; margin-bottom:16px;">
+        Мы бесплатно размещаем треки авторов и блогеров на площадке SONIQ. Указываем авторство, ссылки на твои соцсети и площадки. Права остаются у тебя.
+      </p>
+      <a href="https://t.me/" class="btn" target="_blank">Написать в Telegram</a>
+    </div>
+  </div>
+
+  <div class="page-section" id="page-settings">
+    <div class="section-title">Настройки</div>
+    <div class="glass settings-page">
+      <div class="settings-row">
+        <label for="alphaRange">Прозрачность</label>
+        <input type="range" id="alphaRange" min="0.05" max="1" step="0.05" value="0.55">
+        <span class="hint" id="alphaValue">55%</span>
+      </div>
+      <div class="settings-row">
+        <label for="colorPicker">Цвет стекла</label>
+        <input type="color" id="colorPicker" value="#1a1a20">
+      </div>
+      <div class="settings-row">
+        <label for="styleSelect">Тип стекла</label>
+        <select id="styleSelect">
+          <option value="glass">Стекло (блюр)</option>
+          <option value="frosted">Матовое</option>
+          <option value="clear">Чистое</option>
+          <option value="neon">Неон</option>
+          <option value="dark">Тёмное</option>
+        </select>
+      </div>
+      <div class="settings-row">
+        <label for="bgSelect">Фон сайта</label>
+        <select id="bgSelect">
+          <option value="default">Градиент</option>
+          <option value="nature">Природа</option>
+          <option value="space">Космос</option>
+          <option value="matrix">Цифры</option>
+          <option value="shapes">Фигуры</option>
+          <option value="dark">Тёмный</option>
+          <option value="blue">Синий</option>
+          <option value="transparent">Сетка</option>
+        </select>
+      </div>
+      <div class="settings-row">
+        <label for="accentPicker">Акцентный цвет</label>
+        <input type="color" id="accentPicker" value="#667eea">
+      </div>
+      <div class="settings-row">
+        <label for="fontScale">Размер текста</label>
+        <input type="range" id="fontScale" min="0.85" max="1.25" step="0.05" value="1">
+        <span class="hint" id="fontScaleValue">100%</span>
+      </div>
+      <div class="settings-row">
+        <label for="animSelect">Анимация фона</label>
+        <select id="animSelect">
+          <option value="on">Вкл</option>
+          <option value="off">Выкл</option>
+        </select>
+      </div>
+      <div class="settings-row">
+        <label for="autoplayNext">Автопереход</label>
+        <input type="checkbox" id="autoplayNext">
+      </div>
+      <div class="settings-row">
+        <label>Сброс</label>
+        <button class="btn btn-outline" onclick="resetSettings()">Сбросить настройки</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">
+    © 2026 SONIQ. Все права защищены.
+    <div class="version">Версия 1.0.0 · by SONIQ</div>
+  </div>
+</div>
+
+<div class="coming-soon-overlay" id="csOverlay">
+  <div class="coming-soon-box">
+    <div class="cs-title">SONIQ</div>
+    <div class="cs-sub">Coming Soon</div>
+    <button class="cs-close" onclick="document.getElementById('csOverlay').classList.remove('show')">Закрыть</button>
+  </div>
+</div>
+
+<script>
+function showPage(id, btn) {
+  document.querySelectorAll('.page-section').forEach(p => p.classList.remove('active'));
+  document.getElementById('page-' + id).classList.add('active');
+  document.querySelectorAll('.topnav .nav-btn').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+let lastScrollY = window.scrollY, jellyTimeout = null, ticking = false;
+window.addEventListener('scroll', () => {
+  if (!ticking) {
+    window.requestAnimationFrame(() => {
+      const dy = window.scrollY - lastScrollY;
+      if (Math.abs(dy) > 10) {
+        document.body.classList.toggle('jelly-down', dy > 0);
+        document.body.classList.toggle('jelly-up', dy < 0);
+      }
+      clearTimeout(jellyTimeout);
+      jellyTimeout = setTimeout(() => document.body.classList.remove('jelly-down', 'jelly-up'), 90);
+      lastScrollY = window.scrollY;
+      ticking = false;
+    });
+    ticking = true;
+  }
+}, { passive: true });
+
+let synthCtx = null, synthTimer = null, isSynthPlaying = false, synthMaster = null;
+function startHeavyMidnight() {
+  stopHeavyMidnight();
+  synthCtx = new (window.AudioContext || window.webkitAudioContext)();
+  isSynthPlaying = true;
+  synthMaster = synthCtx.createGain();
+  synthMaster.gain.value = 0.35;
+  synthMaster.connect(synthCtx.destination);
+  const shaper = synthCtx.createWaveShaper();
+  const curve = new Float32Array(1024);
+  for (let i = 0; i < 1024; i++) {
+    const x = (i * 2) / 1024 - 1;
+    curve[i] = Math.tanh(x * 3);
+  }
+  shaper.curve = curve;
+  shaper.connect(synthMaster);
+
+  const riff = [82.41, 82.41, 110.00, 123.47, 82.41, 82.41, 146.83, 130.81];
+  let step = 0;
+  const stepMs = 260;
+
+  function playNote(freq, time, dur) {
+    const osc = synthCtx.createOscillator();
+    osc.type = 'sawtooth'; osc.frequency.value = freq;
+    const g = synthCtx.createGain();
+    g.gain.setValueAtTime(0.0001, time);
+    g.gain.exponentialRampToValueAtTime(0.5, time + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.001, time + dur);
+    osc.connect(g); g.connect(shaper);
+    osc.start(time); osc.stop(time + dur + 0.05);
+
+    const bass = synthCtx.createOscillator();
+    bass.type = 'square'; bass.frequency.value = freq / 2;
+    const bg = synthCtx.createGain();
+    bg.gain.setValueAtTime(0.0001, time);
+    bg.gain.exponentialRampToValueAtTime(0.25, time + 0.02);
+    bg.gain.exponentialRampToValueAtTime(0.001, time + dur);
+    bass.connect(bg); bg.connect(synthMaster);
+    bass.start(time); bass.stop(time + dur + 0.05);
+  }
+  function playKick(time) {
+    const osc = synthCtx.createOscillator();
+    osc.frequency.setValueAtTime(150, time);
+    osc.frequency.exponentialRampToValueAtTime(40, time + 0.12);
+    const g = synthCtx.createGain();
+    g.gain.setValueAtTime(0.8, time);
+    g.gain.exponentialRampToValueAtTime(0.001, time + 0.18);
+    osc.connect(g); g.connect(synthMaster);
+    osc.start(time); osc.stop(time + 0.2);
+  }
+  function playHat(time) {
+    const bufferSize = synthCtx.sampleRate * 0.05;
+    const buffer = synthCtx.createBuffer(1, bufferSize, synthCtx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+    const noise = synthCtx.createBufferSource();
+    noise.buffer = buffer;
+    const g = synthCtx.createGain();
+    g.gain.setValueAtTime(0.12, time);
+    g.gain.exponentialRampToValueAtTime(0.001, time + 0.05);
+    const hp = synthCtx.createBiquadFilter();
+    hp.type = 'highpass'; hp.frequency.value = 7000;
+    noise.connect(hp); hp.connect(g); g.connect(synthMaster);
+    noise.start(time);
+  }
+  let nextTime = synthCtx.currentTime + 0.05;
+  const interval = stepMs / 1000;
+  synthTimer = setInterval(() => {
+    if (!isSynthPlaying) return;
+    while (nextTime < synthCtx.currentTime + 0.2) {
+      const freq = riff[step % riff.length];
+      playNote(freq, nextTime, 0.22);
+      if (step % 4 === 0 || step % 4 === 2) playKick(nextTime);
+      if (step % 2 === 0) playHat(nextTime);
+      nextTime += interval;
+      step++;
+    }
+  }, 100);
+}
+function stopHeavyMidnight() {
+  isSynthPlaying = false;
+  if (synthTimer) { clearInterval(synthTimer); synthTimer = null; }
+  if (synthCtx) { synthCtx.close().catch(()=>{}); synthCtx = null; }
+}
+
+const tracks = [
+  { title:"Heavy Midnight", artist:"SONIQ", src:"SYNTH:heavy-midnight", synth:true },
+  { title:"Neon Nights", artist:"SONIQ", src:"https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3" },
+  { title:"Midnight Drive", artist:"SONIQ", src:"https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3" },
+  { title:"Glass Echo", artist:"SONIQ", src:"https://www.soundhelix.com/examples/mp3/SoundHelix-Song-3.mp3" },
+  { title:"Electric Dreams", artist:"SONIQ", src:"https://www.soundhelix.com/examples/mp3/SoundHelix-Song-4.mp3" },
+  { title:"Deep Space", artist:"SONIQ", src:"https://www.soundhelix.com/examples/mp3/SoundHelix-Song-5.mp3" },
+
+  // ===== ТВОИ ПЕСНИ =====
+  { title:"Рваные джинсы", artist:"Элджей", src:"rvanye.mp3" },
+  { title:"Супермаркет", artist:"Пошлая Молли", src:"supermarket.mp3" },
+  { title:"ты в моих мыслях навсегда", artist:"Урал Гайсин", src:"rvanye.mp3" },
+  { title:"моя мини принцесса", artist:"Урал Гайсин", src:"rvanye.mp3" },
+  { title:"блюз", artist:"Урал Гайсин", src:"rvanye.mp3" },
+  { title:"я молодой вампир", artist:"Урал Гайсин", src:"rvanye.mp3" },
+  { title:"ОНИ ВСЕ ХОТЯТ МЕНЯ", artist:"Урал Гайсин", src:"rvanye.mp3" },
+  { title:"я люблю тебя", artist:"Урал Гайсин", src:"rvanye.mp3" },
+  { title:"я не усну", artist:"Урал Гайсин", src:"rvanye.mp3" },
+  { title:"say no mo", artist:"Урал Гайсин", src:"rvanye.mp3" },
+  { title:"cabbage", artist:"Урал Гайсин", src:"rvanye.mp3" },
+  { title:"музыка", artist:"Урал Гайсин", src:"rvanye.mp3" },
+  { title:"Едь сюда", artist:"Урал Гайсин", src:"rvanye.mp3" },
+  { title:"ШКОЛЬНИК", artist:"Пошлая Молли, Молодой Платон", src:"supermarket.mp3" },
+  { title:"Значит дружба", artist:"Пошлая Молли", src:"supermarket.mp3" },
+  { title:"Адская колыбельная", artist:"Пошлая Молли", src:"supermarket.mp3" }
+];
+
+const audio = document.getElementById('audioPlayer');
+const nowTitle = document.getElementById('nowTitle');
+const nowArtist = document.getElementById('nowArtist');
+const trackListEl = document.getElementById('trackList');
+const jamListEl = document.getElementById('jamList');
+const searchInput = document.getElementById('searchInput');
+const loopBtn = document.getElementById('loopBtn');
+
+let currentIndex = -1;
+let jam = JSON.parse(localStorage.getItem('soniq_jam') || '[]');
+let jamPlaying = false;
+let jamIndex = 0;
+let loopEnabled = localStorage.getItem('soniq_loop') === '1';
+
+function currentTrackIsAudio() { return currentIndex >= 0 && !tracks[currentIndex].synth; }
+function updateLoopBtn() {
+  loopBtn.classList.toggle('active', loopEnabled);
+  audio.loop = loopEnabled && currentTrackIsAudio();
+}
+function toggleLoop() {
+  loopEnabled = !loopEnabled;
+  localStorage.setItem('soniq_loop', loopEnabled ? '1' : '0');
+  updateLoopBtn();
+  return loopEnabled;
+}
+
+function renderTracks(filter = '') {
+  const q = filter.trim().toLowerCase();
+  trackListEl.innerHTML = '';
+  tracks.forEach((track, index) => {
+    if (q && !track.title.toLowerCase().includes(q) && !track.artist.toLowerCase().includes(q)) return;
+    const el = document.createElement('div');
+    el.className = 'track glass' + (index === currentIndex ? ' active' : '');
+    el.innerHTML = `
+      <div class="track-cover">🎸</div>
+      <div class="track-info"><div class="track-name">${track.title}</div><div class="track-meta">${track.artist} · 2026</div></div>
+      <div class="track-actions"><button class="track-add" onclick="event.stopPropagation(); addToJam(${index})">+</button><button class="track-play" onclick="event.stopPropagation(); playTrack(${index})">▶</button></div>`;
+    el.addEventListener('click', () => playTrack(index));
+    trackListEl.appendChild(el);
+  });
+}
+searchInput.addEventListener('input', () => renderTracks(searchInput.value));
+
+function playTrack(index) {
+  const track = tracks[index];
+  stopHeavyMidnight();
+  audio.pause();
+  audio.currentTime = 0;
+
+  if (track.synth) {
+    audio.removeAttribute('src');
+    audio.load();
+    startHeavyMidnight();
+  } else {
+    audio.src = encodeURI(track.src);
+    audio.loop = loopEnabled;
+    audio.play().catch(err => console.error('Ошибка воспроизведения:', err));
+  }
+
+  nowTitle.textContent = track.title;
+  nowArtist.textContent = track.artist;
+  currentIndex = index;
+  renderTracks(searchInput.value);
+  updateLoopBtn();
+}
+
+function renderJam() {
+  if (jam.length === 0) { jamListEl.innerHTML = '<div class="jam-empty">Пока пусто. Нажми «+» у трека, чтобы добавить в джем.</div>'; return; }
+  jamListEl.innerHTML = '';
+  jam.forEach((trackIndex, i) => {
+    const track = tracks[trackIndex];
+    const el = document.createElement('div');
+    el.className = 'jam-item';
+    el.innerHTML = `<div class="jam-index">${i + 1}</div><div class="jam-item-name">${track.title}</div><button class="jam-item-btn" onclick="moveJam(${i}, -1)">↑</button><button class="jam-item-btn" onclick="moveJam(${i}, 1)">↓</button><button class="jam-item-btn" onclick="removeFromJam(${i})">✕</button>`;
+    jamListEl.appendChild(el);
+  });
+}
+function addToJam(index) { jam.push(index); localStorage.setItem('soniq_jam', JSON.stringify(jam)); renderJam(); }
+function removeFromJam(i) { jam.splice(i, 1); localStorage.setItem('soniq_jam', JSON.stringify(jam)); renderJam(); }
+function moveJam(i, dir) { const j = i + dir; if (j < 0 || j >= jam.length) return; [jam[i], jam[j]] = [jam[j], jam[i]]; localStorage.setItem('soniq_jam', JSON.stringify(jam)); renderJam(); }
+function clearJam() { jam = []; localStorage.setItem('soniq_jam', JSON.stringify(jam)); renderJam(); }
+function playJam() { if (jam.length === 0) return; jamPlaying = true; jamIndex = 0; playJamTrack(); }
+function playJamTrack() {
+  if (!jamPlaying || jamIndex >= jam.length) { jamPlaying = false; return; }
+  const track = tracks[jam[jamIndex]];
+  if (track.synth) { stopHeavyMidnight(); startHeavyMidnight(); }
+  else { stopHeavyMidnight(); audio.src = encodeURI(track.src); audio.loop = false; audio.play().catch(err => console.error(err)); }
+  nowTitle.textContent = track.title;
+  nowArtist.textContent = track.artist + ' · джем';
+  currentIndex = jam[jamIndex];
+  renderTracks(searchInput.value);
+  updateLoopBtn();
+}
+audio.addEventListener('ended', () => {
+  if (loopEnabled) return;
+  if (jamPlaying) { jamIndex++; playJamTrack(); return; }
+  const autoplay = localStorage.getItem('soniq_autoplay') === '1';
+  if (autoplay && currentIndex >= 0 && currentIndex < tracks.length - 1) playTrack(currentIndex + 1);
+});
+
+const root = document.documentElement;
+const range = document.getElementById('alphaRange');
+const valueLabel = document.getElementById('alphaValue');
+const colorPicker = document.getElementById('colorPicker');
+const styleSelect = document.getElementById('styleSelect');
+const bgSelect = document.getElementById('bgSelect');
+const accentPicker = document.getElementById('accentPicker');
+const fontScale = document.getElementById('fontScale');
+const fontScaleValue = document.getElementById('fontScaleValue');
+const animSelect = document.getElementById('animSelect');
+const autoplayNext = document.getElementById('autoplayNext');
+
+function hexToRgb(hex) { const v = hex.replace('#',''); const num = parseInt(v,16); return `${(num>>16)&255}, ${(num>>8)&255}, ${num&255}`; }
+const styles = {
+  glass:   { blur:'18px', border:'rgba(255,255,255,0.12)', shadow:'0 8px 32px rgba(0,0,0,0.35)' },
+  frosted: { blur:'8px',  border:'rgba(255,255,255,0.06)', shadow:'0 4px 16px rgba(0,0,0,0.25)' },
+  clear:   { blur:'0px',  border:'rgba(255,255,255,0.18)', shadow:'0 4px 16px rgba(0,0,0,0.2)' },
+  neon:    { blur:'12px', border:'rgba(160,120,255,0.6)',  shadow:'0 0 24px rgba(160,120,255,0.35)' },
+  dark:    { blur:'24px', border:'rgba(0,0,0,0.6)',        shadow:'0 8px 40px rgba(0,0,0,0.6)' }
+};
+function applyGlass(alpha, hex, styleKey) {
+  const s = styles[styleKey] || styles.glass;
+  root.style.setProperty('--glass-alpha', alpha);
+  root.style.setProperty('--glass-color', hexToRgb(hex));
+  root.style.setProperty('--glass-blur', s.blur);
+  root.style.setProperty('--glass-border', s.border);
+  root.style.setProperty('--glass-shadow', s.shadow);
+  valueLabel.textContent = Math.round(alpha * 100) + '%';
+}
+function saveSettings() {
+  localStorage.setItem('soniq_alpha', range.value);
+  localStorage.setItem('soniq_color', colorPicker.value);
+  localStorage.setItem('soniq_style', styleSelect.value);
+  localStorage.setItem('soniq_bg', bgSelect.value);
+  localStorage.setItem('soniq_accent', accentPicker.value);
+  localStorage.setItem('soniq_font', fontScale.value);
+  localStorage.setItem('soniq_anim', animSelect.value);
+  localStorage.setItem('soniq_autoplay', autoplayNext.checked ? '1' : '0');
+}
+
+const bgLayer = document.getElementById('bg-layer');
+const bgShapes = document.getElementById('bg-shapes');
+function clearShapes() { bgShapes.innerHTML = ''; }
+function makeFloatingSymbols(symbols, count = 12, color = '#667eea') {
+  clearShapes();
+  for (let i = 0; i < count; i++) {
+    const s = document.createElement('div');
+    s.className = 'shape';
+    s.textContent = symbols[Math.floor(Math.random()*symbols.length)];
+    s.style.left = Math.random()*100 + '%';
+    s.style.top = Math.random()*100 + '%';
+    s.style.fontSize = (16 + Math.random()*40) + 'px';
+    s.style.color = color;
+    s.style.opacity = (0.06 + Math.random()*0.12).toFixed(2);
+    s.style.animationDelay = (Math.random()*8) + 's';
+    s.style.animationDuration = (10 + Math.random()*10) + 's';
+    bgShapes.appendChild(s);
+  }
+}
+function setBackground(key) {
+  bgLayer.style.background = ''; bgLayer.style.backgroundImage = ''; clearShapes();
+  switch(key) {
+    case 'default':
+      bgLayer.style.background = '#0f0f12';
+      bgLayer.style.backgroundImage = `radial-gradient(circle at 20% 20%, #667eea33 0%, transparent 40%), radial-gradient(circle at 80% 60%, #764ba244 0%, transparent 45%), radial-gradient(circle at 50% 100%, #ff6b9d22 0%, transparent 40%)`; break;
+    case 'nature':
+      bgLayer.style.background = `url('https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=1600&q=80') center/cover fixed`; break;
+    case 'space':
+      bgLayer.style.background = `url('https://images.unsplash.com/photo-1462331940025-496dfbfc7564?auto=format&fit=crop&w=1600&q=80') center/cover fixed`;
+      makeFloatingSymbols(['✦','✧','•','✩','★'], 18, '#b06bff'); break;
+    case 'matrix':
+      bgLayer.style.background = '#020a05';
+      makeFloatingSymbols(['0','1','2','3','4','5','6','7','8','9','{','}','</>','#'], 40, '#00ff88'); break;
+    case 'shapes':
+      bgLayer.style.background = 'radial-gradient(circle at 30% 30%, #1a1a2e, #0f0f12 70%)';
+      makeFloatingSymbols(['▲','●','■','◆','⬢','△','○','□'], 20, '#667eea'); break;
+    case 'dark': bgLayer.style.background = '#050507'; break;
+    case 'blue':
+      bgLayer.style.background = 'linear-gradient(135deg, #0a1a3a, #103a6a, #0a1a3a)';
+      makeFloatingSymbols(['•','✦','✧'], 12, '#4da6ff'); break;
+    case 'transparent':
+      bgLayer.style.background = `linear-gradient(45deg,#1a1a1a 25%,transparent 25%),linear-gradient(-45deg,#1a1a1a 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#1a1a1a 75%),linear-gradient(-45deg,transparent 75%,#1a1a1a 75%)`;
+      bgLayer.style.backgroundSize = '20px 20px'; bgLayer.style.backgroundColor = '#121212'; break;
+  }
+  applyAnim();
+}
+function applyAnim() { const off = animSelect.value === 'off'; document.querySelectorAll('.shape').forEach(s => { s.style.animationPlayState = off ? 'paused' : 'running'; }); }
+function applyAccent(hex) { root.style.setProperty('--accent', hex); }
+function applyFont(scale) { root.style.setProperty('--font-scale', scale); fontScaleValue.textContent = Math.round(scale * 100) + '%'; }
+
+function resetSettings() {
+  ['alpha','color','style','bg','accent','font','anim','autoplay'].forEach(k => localStorage.removeItem('soniq_' + k));
+  range.value = 0.55; colorPicker.value = '#1a1a20'; styleSelect.value = 'glass'; bgSelect.value = 'default';
+  accentPicker.value = '#667eea'; fontScale.value = 1; animSelect.value = 'on'; autoplayNext.checked = false;
+  applyGlass(0.55, '#1a1a20', 'glass'); applyAccent('#667eea'); applyFont(1); setBackground('default');
+}
+
+bgSelect.addEventListener('change', () => { setBackground(bgSelect.value); saveSettings(); });
+range.addEventListener('input', () => { applyGlass(parseFloat(range.value), colorPicker.value, styleSelect.value); saveSettings(); });
+colorPicker.addEventListener('input', () => { applyGlass(parseFloat(range.value), colorPicker.value, styleSelect.value); saveSettings(); });
+styleSelect.addEventListener('change', () => { applyGlass(parseFloat(range.value), colorPicker.value, styleSelect.value); saveSettings(); });
+accentPicker.addEventListener('input', () => { applyAccent(accentPicker.value); saveSettings(); });
+fontScale.addEventListener('input', () => { applyFont(parseFloat(fontScale.value)); saveSettings(); });
+animSelect.addEventListener('change', () => { applyAnim(); saveSettings(); });
+autoplayNext.addEventListener('change', () => saveSettings());
+
+const chatMessages = document.getElementById('chatMessages');
+const chatInput = document.getElementById('chatInput');
+const chatSend = document.getElementById('chatSend');
+
+function addMessage(text, who) {
+  const div = document.createElement('div');
+  div.className = 'chat-msg ' + who;
+  div.textContent = text;
+  chatMessages.appendChild(div);
+  chatMessages.scrollTo({ top: chatMessages.scrollHeight, behavior: 'smooth' });
+  return div;
+}
+function showTyping() {
+  const div = document.createElement('div');
+  div.className = 'chat-msg bot';
+  div.innerHTML = '<span class="typing"><span></span><span></span><span></span></span>';
+  chatMessages.appendChild(div);
+  chatMessages.scrollTo({ top: chatMessages.scrollHeight, behavior: 'smooth' });
+  return div;
+}
+
+function botReply(userText) {
+  const t = userText.toLowerCase().trim();
+  const foundIndex = tracks.findIndex(tr => t.includes(tr.title.toLowerCase()) || t.includes(tr.artist.toLowerCase()));
+
+  if ((t.includes('включи') || t.includes('поставь') || t.includes('играй') || t.includes('play')) && foundIndex !== -1) {
+    playTrack(foundIndex);
+    return `Включаю «${tracks[foundIndex].title}» — ${tracks[foundIndex].artist} 🎵`;
+  }
+  if (t === 'включи' || t === 'играй' || t === 'play') {
+    if (currentIndex >= 0) { playTrack(currentIndex); return `Продолжаю «${tracks[currentIndex].title}» 🎵`; }
+    playTrack(0); return `Включаю «${tracks[0].title}» 🎵`;
+  }
+  if (t.includes('выключи') || t.includes('стоп') || t.includes('пауза') || t.includes('останови') || t.includes('stop') || t.includes('pause')) {
+    stopHeavyMidnight();
+    audio.pause();
+    return 'Остановил воспроизведение ⏸';
+  }
+  if (t.includes('громче') || t.includes('погромче') || t.includes('louder') || t.includes('up volume')) {
+    audio.volume = Math.min(1, Math.round((audio.volume + 0.1) * 10) / 10);
+    if (synthMaster) synthMaster.gain.value = Math.min(1, synthMaster.gain.value + 0.1);
+    return `Громкость: ${Math.round(audio.volume * 100)}% 🔊`;
+  }
+  if (t.includes('тише') || t.includes('потише') || t.includes('quieter') || t.includes('down volume')) {
+    audio.volume = Math.max(0, Math.round((audio.volume - 0.1) * 10) / 10);
+    if (synthMaster) synthMaster.gain.value = Math.max(0, synthMaster.gain.value - 0.1);
+    return `Громкость: ${Math.round(audio.volume * 100)}% 🔉`;
+  }
+  const volMatch = t.match(/громкость\s*(\d{1,3})/);
+  if (volMatch) {
+    const v = Math.min(100, Math.max(0, parseInt(volMatch[1], 10)));
+    audio.volume = v / 100;
+    if (synthMaster) synthMaster.gain.value = v / 100;
+    return `Громкость установлена на ${v}% 🔊`;
+  }
+  if (t.includes('какая громкость') || t.includes('громкость?')) {
+    return `Сейчас громкость ${Math.round(audio.volume * 100)}% 🔉`;
+  }
+  if (t.includes('зацикли') || t.includes('повтор') || t.includes('луп') || t.includes('loop')) {
+    if (t.includes('выключ') || t.includes('без') || t.includes('отключ')) {
+      loopEnabled = false;
+      localStorage.setItem('soniq_loop', '0');
+      audio.loop = false;
+      updateLoopBtn();
+      return 'Повтор выключен 🔁';
+    }
+    loopEnabled = true;
+    localStorage.setItem('soniq_loop', '1');
+    updateLoopBtn();
+    if (foundIndex !== -1) playTrack(foundIndex);
+    else if (currentIndex >= 0) audio.loop = currentTrackIsAudio();
+    return 'Включил повтор 🔁';
+  }
+  if (t.includes('следующ') || t.includes('next')) {
+    if (currentIndex >= 0 && currentIndex < tracks.length - 1) { playTrack(currentIndex + 1); return `Следующий: «${tracks[currentIndex].title}» ⏭`; }
+    return 'Это последний трек.';
+  }
+  if (t.includes('предыдущ') || t.includes('назад') || t.includes('prev')) {
+    if (currentIndex > 0) { playTrack(currentIndex - 1); return `Предыдущий: «${tracks[currentIndex].title}» ⏮`; }
+    return 'Это первый трек.';
+  }
+  if (t.includes('что играет') || t.includes('какой трек') || t.includes('сейчас играет')) {
+    if (currentIndex >= 0) return `Сейчас играет «${tracks[currentIndex].title}» — ${tracks[currentIndex].artist} 🎧`;
+    return 'Сейчас ничего не играет.';
+  }
+  if (t.includes('найди') || t.includes('поиск')) {
+    const query = t.replace(/найди|поиск|трек|песн|музык/gi, '').trim();
+    if (!query) return 'Напиши, что искать: например, «найди Heavy».';
+    const matches = tracks.filter(tr => tr.title.toLowerCase().includes(query) || tr.artist.toLowerCase().includes(query));
+    if (matches.length === 0) return `Ничего не нашёл по запросу «${query}».`;
+    return 'Нашёл: ' + matches.map(m => `«${m.title}» (${m.artist})`).join(', ');
+  }
+  if (t.includes('список') || t.includes('какие треки') || t.includes('что есть')) {
+    return 'В каталоге: ' + tracks.map((tr, i) => `${i+1}. ${tr.title} — ${tr.artist}`).join('; ');
+  }
+  if (t.includes('джем')) return 'Джем-комната — это подборка треков. Нажми «+» у трека, потом «▶ Играть джем».';
+  if (t.includes('подписк')) return 'Подписка на SONIQ — 199 ₽ в месяц. Кнопка в блоке «Подписка».';
+  if (t.includes('версия') || t.includes('version')) return 'SONIQ Версия 1.0.0 · by SONIQ.';
+  if (t.includes('привет') || t.includes('здравств')) return 'Привет! Чем помочь? Могу включить/выключить трек, сделать громче/тише, зациклить.';
+  if (t.includes('как дела')) return 'Всё отлично! Готов помочь с музыкой 🎧';
+  if (t.includes('спасибо')) return 'Пожалуйста! Обращайся 🙌';
+  if (t.includes('coming soon') || t.includes('комино')) return 'SONIQ — новый звук. Coming soon 🚀';
+  return 'Не понял. Попробуй: «включи Heavy Midnight», «выключи», «громче», «тише», «зацикли», «следующий», «что играет».';
+}
+
+function sendChat() {
+  const text = chatInput.value.trim();
+  if (!text) return;
+  addMessage(text, 'user');
+  chatInput.value = '';
+  const typing = showTyping();
+  setTimeout(() => { typing.remove(); addMessage(botReply(text), 'bot'); }, 450);
+}
+chatSend.addEventListener('click', sendChat);
+chatInput.addEventListener('keydown', e => { if (e.key === 'Enter') sendChat(); });
+
+const demoBtn = document.getElementById('demoBtn');
+let demoRunning = false;
+demoBtn.addEventListener('click', async () => {
+  if (demoRunning) return;
+  demoRunning = true;
+  const overlay = document.getElementById('csOverlay');
+  overlay.classList.remove('show');
+  chatMessages.innerHTML = '';
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+
+  addMessage('Привет', 'user');
+  await wait(600);
+  let typing = showTyping();
+  await wait(700); typing.remove();
+  addMessage('Привет! Я ассистент SONIQ. Что включить?', 'bot');
+  await wait(800);
+
+  addMessage('Включи Heavy Midnight', 'user');
+  await wait(600);
+  typing = showTyping();
+  await wait(700); typing.remove();
+  addMessage('Включаю «Heavy Midnight» — SONIQ 🎸', 'bot');
+  playTrack(0);
+  await wait(2200);
+
+  addMessage('COMING SOON', 'user');
+  await wait(600);
+  typing = showTyping();
+  await wait(800); typing.remove();
+  addMessage('SONIQ — новый звук. Coming soon 🚀', 'bot');
+  await wait(700);
+  overlay.classList.add('show');
+  demoRunning = false;
+});
+
+const savedAlpha = localStorage.getItem('soniq_alpha');
+const savedColor = localStorage.getItem('soniq_color');
+const savedStyle = localStorage.getItem('soniq_style');
+const savedBg = localStorage.getItem('soniq_bg');
+const savedAccent = localStorage.getItem('soniq_accent');
+const savedFont = localStorage.getItem('soniq_font');
+const savedAnim = localStorage.getItem('soniq_anim');
+const savedAutoplay = localStorage.getItem('soniq_autoplay');
+if (savedAlpha) range.value = savedAlpha;
+if (savedColor) colorPicker.value = savedColor;
+if (savedStyle) styleSelect.value = savedStyle;
+if (savedBg) bgSelect.value = savedBg;
+if (savedAccent) accentPicker.value = savedAccent;
+if (savedFont) fontScale.value = savedFont;
+if (savedAnim) animSelect.value = savedAnim;
+if (savedAutoplay) autoplayNext.checked = savedAutoplay === '1';
+
+applyGlass(parseFloat(range.value), colorPicker.value, styleSelect.value);
+applyAccent(accentPicker.value);
+applyFont(parseFloat(fontScale.value));
+setBackground(bgSelect.value);
+updateLoopBtn();
+
+renderTracks();
+renderJam();
+</script>
+</body>
+</html>
